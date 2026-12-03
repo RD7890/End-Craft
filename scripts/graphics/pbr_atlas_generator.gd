@@ -1,16 +1,19 @@
 class_name PBRAtlasGenerator
 extends RefCounted
 
-## Generates crisp procedural PBR atlases (Albedo, Tangent Normal, and RME:
-## Roughness / Metallic / Emission / Height) at runtime for End-Craft blocks.
+## Generates crisp 16x16 Minecraft-style PBR texture atlases (Albedo, Tangent Normal,
+## Roughness/Metallic/Emission) plus 32x32 isometric block & tool icons for the HUD.
 
-const TILE_SIZE := 32
+const TILE_SIZE := 16
 const COLS := BlockRegistry.ATLAS_COLS
 const ROWS := BlockRegistry.ATLAS_ROWS
 
 static var albedo_tex: ImageTexture
 static var normal_tex: ImageTexture
 static var rme_tex: ImageTexture
+static var _albedo_img: Image
+static var _item_icons: Dictionary = {}
+static var _ui_icons: Dictionary = {}
 static var _generated: bool = false
 
 
@@ -22,29 +25,27 @@ static func ensure_generated() -> void:
 	var width := COLS * TILE_SIZE
 	var height := ROWS * TILE_SIZE
 
-	var albedo_img := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	_albedo_img = Image.create(width, height, false, Image.FORMAT_RGBA8)
 	var normal_img := Image.create(width, height, false, Image.FORMAT_RGBA8)
 	var rme_img := Image.create(width, height, false, Image.FORMAT_RGBA8)
 
-	# Build each tile independently so height-to-normal Sobel stays tile-local
-	for tile_idx in range(18):
+	for tile_idx in range(17):
 		var tx := tile_idx % COLS
 		var ty := tile_idx / COLS
 		var ox := tx * TILE_SIZE
 		var oy := ty * TILE_SIZE
 
-		var hmap: PackedFloat32Array = PackedFloat32Array()
+		var hmap := PackedFloat32Array()
 		hmap.resize(TILE_SIZE * TILE_SIZE)
 
 		for y in range(TILE_SIZE):
 			for x in range(TILE_SIZE):
 				var p := _eval_tile_pixel(tile_idx, x, y)
-				albedo_img.set_pixel(ox + x, oy + y, p["albedo"])
+				_albedo_img.set_pixel(ox + x, oy + y, p["albedo"])
 				rme_img.set_pixel(ox + x, oy + y, Color(p["rough"], p["metal"], p["emit"], p["height"]))
 				hmap[y * TILE_SIZE + x] = p["height"]
 
-		# Compute tangent-space normal from tile heightmap (wrapping within tile)
-		var strength := _get_normal_strength(tile_idx)
+		var strength := 2.6
 		for y in range(TILE_SIZE):
 			for x in range(TILE_SIZE):
 				var xm := (x - 1 + TILE_SIZE) % TILE_SIZE
@@ -52,31 +53,215 @@ static func ensure_generated() -> void:
 				var ym := (y - 1 + TILE_SIZE) % TILE_SIZE
 				var yp := (y + 1) % TILE_SIZE
 
-				var h_l := hmap[y * TILE_SIZE + xm]
-				var h_r := hmap[y * TILE_SIZE + xp]
-				var h_u := hmap[ym * TILE_SIZE + x]
-				var h_d := hmap[yp * TILE_SIZE + x]
-
-				var dx := (h_l - h_r) * strength
-				var dy := (h_u - h_d) * strength
+				var dx := (hmap[y * TILE_SIZE + xm] - hmap[y * TILE_SIZE + xp]) * strength
+				var dy := (hmap[ym * TILE_SIZE + x] - hmap[yp * TILE_SIZE + x]) * strength
 				var n := Vector3(dx, dy, 1.0).normalized()
 				normal_img.set_pixel(ox + x, oy + y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
 
-	albedo_tex = ImageTexture.create_from_image(albedo_img)
+	albedo_tex = ImageTexture.create_from_image(_albedo_img)
 	normal_tex = ImageTexture.create_from_image(normal_img)
 	rme_tex = ImageTexture.create_from_image(rme_img)
 
+	_generate_all_icons()
 
-static func _get_normal_strength(tile_idx: int) -> float:
-	match tile_idx:
-		BlockRegistry.Tile.PRISM_CRYSTAL, BlockRegistry.Tile.VOID_SHARD_ORE, BlockRegistry.Tile.STAR_GOLD_ORE:
-			return 4.2
-		BlockRegistry.Tile.RUNE_STONE, BlockRegistry.Tile.GRAVITY_PAD_TOP, BlockRegistry.Tile.WAYSTONE_TOP, BlockRegistry.Tile.WAYSTONE_SIDE:
-			return 4.5
-		BlockRegistry.Tile.CRYSTAL_GLASS:
-			return 2.0
-		_:
-			return 3.0
+
+static func get_item_icon(item_id: int) -> ImageTexture:
+	ensure_generated()
+	return _item_icons.get(item_id, null)
+
+
+static func get_ui_icon(name: String) -> ImageTexture:
+	ensure_generated()
+	return _ui_icons.get(name, null)
+
+
+static func _generate_all_icons() -> void:
+	for bid in BlockRegistry.get_all_placeable_ids():
+		_item_icons[bid] = _make_iso_block_icon(bid)
+
+	_item_icons[BlockRegistry.ITEM_PICKAXE] = _make_pickaxe_icon(Color(0.32, 0.90, 0.96))
+	_item_icons[BlockRegistry.ITEM_SWORD] = _make_sword_icon(Color(0.38, 0.92, 0.98))
+	_item_icons[BlockRegistry.ITEM_SHOVEL] = _make_shovel_icon(Color(0.84, 0.86, 0.90))
+
+	_ui_icons["up"] = _make_arrow_icon(Vector2i(0, -1))
+	_ui_icons["down"] = _make_arrow_icon(Vector2i(0, 1))
+	_ui_icons["left"] = _make_arrow_icon(Vector2i(-1, 0))
+	_ui_icons["right"] = _make_arrow_icon(Vector2i(1, 0))
+	_ui_icons["jump"] = _make_jump_icon()
+	_ui_icons["sneak"] = _make_sneak_icon()
+	_ui_icons["mine"] = _make_pickaxe_icon(Color(0.95, 0.85, 0.45))
+	_ui_icons["place"] = _make_iso_block_icon(BlockRegistry.Id.COBBLESTONE)
+	_ui_icons["bag"] = _make_bag_icon()
+	_ui_icons["pause"] = _make_pause_icon()
+
+
+static func _sample_tile(tile_idx: int, u: float, v: float) -> Color:
+	var tx := (tile_idx % COLS) * TILE_SIZE
+	var ty := (tile_idx / COLS) * TILE_SIZE
+	var px := clampi(int(u * TILE_SIZE), 0, TILE_SIZE - 1)
+	var py := clampi(int(v * TILE_SIZE), 0, TILE_SIZE - 1)
+	return _albedo_img.get_pixel(tx + px, ty + py)
+
+
+static func _make_iso_block_icon(block_id: int) -> ImageTexture:
+	var size := 32
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var top_tile := BlockRegistry.get_tile_index(block_id, 0)
+	var side_tile := BlockRegistry.get_tile_index(block_id, 2)
+
+	# Simple isometric projection inside 32x32
+	for py in range(size):
+		for px in range(size):
+			var nx := (float(px) - 15.5) / 13.0
+			var ny := (float(py) - 15.5) / 13.0
+			# Top diamond: |nx| + |ny * 2 + 1| <= 1
+			var ty_top := ny * 2.0 + 1.0
+			if absf(nx) + absf(ty_top) <= 1.0:
+				var u := (nx + ty_top) * 0.5 + 0.5
+				var v := (ty_top - nx) * 0.5 + 0.5
+				var c := _sample_tile(top_tile, clampf(u, 0.0, 0.99), clampf(v, 0.0, 0.99))
+				img.set_pixel(px, py, c)
+			# Left face
+			elif nx >= -1.0 and nx < 0.0:
+				var y_top := -0.5 + (nx + 1.0) * 0.5
+				var y_bot := y_top + 0.95
+				if ny >= y_top and ny <= y_bot:
+					var u := nx + 1.0
+					var v := (ny - y_top) / 0.95
+					var c := _sample_tile(side_tile, clampf(u, 0.0, 0.99), clampf(v, 0.0, 0.99))
+					c = Color(c.r * 0.82, c.g * 0.82, c.b * 0.82, c.a)
+					img.set_pixel(px, py, c)
+			# Right face
+			elif nx >= 0.0 and nx <= 1.0:
+				var y_top := 0.0 - nx * 0.5
+				var y_bot := y_top + 0.95
+				if ny >= y_top and ny <= y_bot:
+					var u := nx
+					var v := (ny - y_top) / 0.95
+					var c := _sample_tile(side_tile, clampf(u, 0.0, 0.99), clampf(v, 0.0, 0.99))
+					c = Color(c.r * 0.65, c.g * 0.65, c.b * 0.65, c.a)
+					img.set_pixel(px, py, c)
+
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_pickaxe_icon(head_col: Color) -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var wood := Color(0.55, 0.36, 0.18)
+	for i in range(6, 25):
+		for w in range(-1, 2):
+			img.set_pixel(i, 31 - i + w if (31 - i + w >= 0 and 31 - i + w < 32) else 15, wood)
+	for x in range(11, 27):
+		for y in range(5, 11):
+			if abs((x - 19) + (y - 8)) <= 4 and (x >= 17 or y <= 9):
+				img.set_pixel(x, y, head_col)
+	for x in range(19, 27):
+		img.set_pixel(x, 6, head_col.lightened(0.3))
+		img.set_pixel(x, 7, head_col)
+		img.set_pixel(25, x - 12, head_col)
+		img.set_pixel(24, x - 12, head_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_sword_icon(blade_col: Color) -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var wood := Color(0.48, 0.30, 0.15)
+	var guard := Color(0.88, 0.72, 0.25)
+	for i in range(5, 11):
+		img.set_pixel(i, 31 - i, wood)
+		img.set_pixel(i + 1, 31 - i, wood)
+	for d in range(-4, 5):
+		img.set_pixel(11 + d, 20 + d, guard)
+		img.set_pixel(12 + d, 20 + d, guard)
+	for i in range(12, 27):
+		img.set_pixel(i, 31 - i, blade_col)
+		img.set_pixel(i + 1, 31 - i, blade_col.lightened(0.25))
+		img.set_pixel(i, 30 - i, blade_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_shovel_icon(head_col: Color) -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var wood := Color(0.55, 0.36, 0.18)
+	for i in range(6, 20):
+		img.set_pixel(i, 31 - i, wood)
+		img.set_pixel(i + 1, 31 - i, wood)
+	for x in range(19, 27):
+		for y in range(5, 13):
+			if (x - 19) + (12 - y) <= 11:
+				img.set_pixel(x, y, head_col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_arrow_icon(dir: Vector2i) -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var col := Color(1, 1, 1, 0.92)
+	for y in range(32):
+		for x in range(32):
+			var dx := x - 16
+			var dy := y - 16
+			var hit := false
+			if dir.y < 0:
+				hit = (dy >= -9 and dy <= 8 and abs(dx) <= (dy + 10) * 0.75 and (dy <= 1 or abs(dx) <= 3))
+			elif dir.y > 0:
+				hit = (dy <= 9 and dy >= -8 and abs(dx) <= (10 - dy) * 0.75 and (dy >= -1 or abs(dx) <= 3))
+			elif dir.x < 0:
+				hit = (dx >= -9 and dx <= 8 and abs(dy) <= (dx + 10) * 0.75 and (dx <= 1 or abs(dy) <= 3))
+			elif dir.x > 0:
+				hit = (dx <= 9 and dx >= -8 and abs(dy) <= (10 - dx) * 0.75 and (dx >= -1 or abs(dy) <= 3))
+			if hit:
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_jump_icon() -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var col := Color(1, 1, 1, 0.95)
+	# Upward chevron + bar
+	for y in range(6, 25):
+		for x in range(6, 26):
+			var dx := absi(x - 16)
+			if y >= 7 and y <= 16 and dx <= (y - 6) and dx >= (y - 10):
+				img.set_pixel(x, y, col)
+			elif y >= 15 and y <= 24 and dx <= 2:
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_sneak_icon() -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var col := Color(1, 1, 1, 0.95)
+	# Downward crouch diamond / arrows
+	for y in range(6, 26):
+		for x in range(6, 26):
+			var dx := absi(x - 16)
+			var dy := absi(y - 16)
+			if dx + dy <= 8 and dx + dy >= 5:
+				img.set_pixel(x, y, col)
+			elif y >= 21 and y <= 24 and dx <= 6:
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_bag_icon() -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var col := Color(1, 1, 1, 0.92)
+	for dx in [-8, 0, 8]:
+		for y in range(14, 19):
+			for x in range(14 + dx, 19 + dx):
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _make_pause_icon() -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var col := Color(1, 1, 1, 0.92)
+	for y in range(8, 24):
+		for x in range(10, 14):
+			img.set_pixel(x, y, col)
+		for x in range(18, 22):
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 static func _hash(x: int, y: int, seed_val: int) -> float:
@@ -86,280 +271,159 @@ static func _hash(x: int, y: int, seed_val: int) -> float:
 	return float(n & 0xffff) / 65535.0
 
 
-static func _value_noise(x: int, y: int, scale: int, seed_val: int) -> float:
-	var gx := x / scale
-	var gy := y / scale
-	var fx := float(x % scale) / float(scale)
-	var fy := float(y % scale) / float(scale)
-	var u := fx * fx * (3.0 - 2.0 * fx)
-	var v := fy * fy * (3.0 - 2.0 * fy)
-
-	var m := TILE_SIZE / scale
-	var x0 := gx % m
-	var x1 := (gx + 1) % m
-	var y0 := gy % m
-	var y1 := (gy + 1) % m
-
-	var a := _hash(x0, y0, seed_val)
-	var b := _hash(x1, y0, seed_val)
-	var c := _hash(x0, y1, seed_val)
-	var d := _hash(x1, y1, seed_val)
-	return lerpf(lerpf(a, b, u), lerpf(c, d, u), v)
-
-
 static func _eval_tile_pixel(tile_idx: int, x: int, y: int) -> Dictionary:
-	var u := float(x) / float(TILE_SIZE)
-	var v := float(y) / float(TILE_SIZE)
-	var n1 := _value_noise(x, y, 4, tile_idx * 17 + 1)
-	var n2 := _value_noise(x, y, 2, tile_idx * 31 + 7)
-	var fine := _hash(x, y, tile_idx * 53 + 13)
+	var n := _hash(x, y, tile_idx * 41 + 7)
+	var n2 := _hash(x / 2, y / 2, tile_idx * 19 + 3)
 	var border := x == 0 or y == 0 or x == TILE_SIZE - 1 or y == TILE_SIZE - 1
-	var inner_border := x == 1 or y == 1 or x == TILE_SIZE - 2 or y == TILE_SIZE - 2
 
 	var albedo := Color(0.5, 0.5, 0.5, 1.0)
-	var rough := 0.8
+	var rough := 0.82
 	var metal := 0.0
 	var emit := 0.0
 	var h := 0.5
 
 	match tile_idx:
-		BlockRegistry.Tile.ENDSTONE:
-			var crater := smoothstep(0.55, 0.85, n1)
-			var speck := 1.0 if fine > 0.92 else 0.0
-			var base := Color(0.84, 0.80, 0.60).lerp(Color(0.70, 0.65, 0.46), crater)
-			albedo = base.darkened(0.10 if speck > 0.5 else 0.0)
-			h = 0.65 - crater * 0.35 - speck * 0.12
-			rough = 0.84 - (0.08 if not border else 0.0)
+		BlockRegistry.Tile.GRASS_TOP:
+			albedo = Color(0.30, 0.64, 0.20).lerp(Color(0.46, 0.78, 0.28), n * 0.6 + n2 * 0.4)
+			h = 0.5 + n * 0.35
+			rough = 0.85
 
-		BlockRegistry.Tile.BASALT:
-			var strata := absf(sin((u * 3.0 + n1 * 0.8) * PI))
-			var col := Color(0.15, 0.17, 0.23).lerp(Color(0.24, 0.27, 0.35), strata * 0.6 + n2 * 0.4)
+		BlockRegistry.Tile.GRASS_SIDE:
+			var edge := 3 + int(n2 * 3.0)
+			if y < edge:
+				return _eval_tile_pixel(BlockRegistry.Tile.GRASS_TOP, x, y)
+			else:
+				return _eval_tile_pixel(BlockRegistry.Tile.DIRT, x, y)
+
+		BlockRegistry.Tile.DIRT:
+			albedo = Color(0.44, 0.30, 0.19).lerp(Color(0.60, 0.42, 0.27), n * 0.7 + n2 * 0.3)
+			if n > 0.88:
+				albedo = Color(0.36, 0.36, 0.36)
+			h = 0.45 + n * 0.4
+			rough = 0.90
+
+		BlockRegistry.Tile.STONE:
+			var band := _hash(x / 3, y, 51)
+			albedo = Color(0.44, 0.46, 0.48).lerp(Color(0.58, 0.60, 0.62), band * 0.55 + n * 0.45)
+			h = 0.5 + band * 0.35
+			rough = 0.78
+
+		BlockRegistry.Tile.COBBLESTONE:
+			var cx := x % 5
+			var cy := y % 4
+			var seam := (cx == 0) or (cy == 0)
+			albedo = Color(0.34, 0.35, 0.37) if seam else Color(0.45, 0.46, 0.48).lerp(Color(0.58, 0.59, 0.61), n2)
+			h = 0.25 if seam else 0.75 + n * 0.2
+			rough = 0.76
+
+		BlockRegistry.Tile.LOG_SIDE:
+			var bark := _hash(x, y / 3, 88)
+			albedo = Color(0.32, 0.22, 0.12).lerp(Color(0.48, 0.34, 0.20), bark)
+			h = 0.35 + bark * 0.55
+			rough = 0.84
+
+		BlockRegistry.Tile.LOG_TOP:
+			var dx := absi(x - 7)
+			var dy := absi(y - 7)
+			var ring := maxi(dx, dy)
+			if ring >= 6:
+				albedo = Color(0.36, 0.25, 0.14)
+			elif ring % 2 == 0:
+				albedo = Color(0.66, 0.50, 0.30)
+			else:
+				albedo = Color(0.55, 0.40, 0.22)
+			h = 0.55 + (0.2 if ring % 2 == 0 else 0.0)
+			rough = 0.75
+
+		BlockRegistry.Tile.LEAVES:
+			var dense := n * 0.6 + n2 * 0.4
+			albedo = Color(0.14, 0.42, 0.12).lerp(Color(0.32, 0.68, 0.22), dense)
+			if dense < 0.25:
+				albedo = Color(0.08, 0.25, 0.08)
+			h = 0.3 + dense * 0.6
+			rough = 0.78
+
+		BlockRegistry.Tile.PLANKS:
+			var plank_seam := (y % 4 == 0) or (x == 0 and (y / 4) % 2 == 0) or (x == 8 and (y / 4) % 2 == 1)
+			albedo = Color(0.48, 0.34, 0.18) if plank_seam else Color(0.66, 0.50, 0.28).lerp(Color(0.76, 0.60, 0.36), n * 0.4 + n2 * 0.3)
+			h = 0.30 if plank_seam else 0.70 + n * 0.15
+			rough = 0.68
+
+		BlockRegistry.Tile.SAND:
+			albedo = Color(0.80, 0.74, 0.52).lerp(Color(0.92, 0.87, 0.66), n * 0.6 + n2 * 0.4)
+			h = 0.45 + n * 0.25
+			rough = 0.88
+
+		BlockRegistry.Tile.GLASS:
 			if border:
-				col = col.darkened(0.22)
-			albedo = col
-			h = 0.45 + strata * 0.30 + fine * 0.10 - (0.15 if border else 0.0)
-			rough = 0.55 - strata * 0.18
-			metal = 0.18
-
-		BlockRegistry.Tile.AETHER_MOSS_TOP:
-			var swirl := _value_noise(x, y, 4, 901)
-			var glow_dot := 1.0 if (n2 > 0.78 and fine > 0.65) else 0.0
-			albedo = Color(0.08, 0.36, 0.44).lerp(Color(0.22, 0.86, 0.78), swirl)
-			if glow_dot > 0.5:
-				albedo = Color(0.45, 1.0, 0.94)
-				emit = 0.85
+				albedo = Color(0.76, 0.92, 0.98, 0.92)
+				h = 0.85
+			elif (x + y == 7 or x + y == 8) and x >= 3 and x <= 6:
+				albedo = Color(0.95, 0.99, 1.0, 0.78)
+				h = 0.6
 			else:
-				emit = swirl * 0.18
-			h = 0.55 + swirl * 0.35 + glow_dot * 0.1
-			rough = 0.42 - swirl * 0.15
-
-		BlockRegistry.Tile.AETHER_MOSS_SIDE:
-			if y < 7 + int(n1 * 4.0):
-				var t := _eval_tile_pixel(BlockRegistry.Tile.AETHER_MOSS_TOP, x, y)
-				return t
-			else:
-				var e := _eval_tile_pixel(BlockRegistry.Tile.ENDSTONE, x, y)
-				return e
-
-		BlockRegistry.Tile.CRYSTAL_GLASS:
-			var edge := x <= 1 or y <= 1 or x >= TILE_SIZE - 2 or y >= TILE_SIZE - 2
-			var streak := absf((x - y) % 16) <= 1 and x > 4 and x < 26
-			albedo = Color(0.55, 0.88, 1.0, 0.42)
-			if edge:
-				albedo = Color(0.82, 0.96, 1.0, 0.85)
-				emit = 0.35
-				h = 0.9
-			elif streak:
-				albedo = Color(0.92, 0.99, 1.0, 0.65)
-				emit = 0.20
-				h = 0.7
-			else:
+				albedo = Color(0.68, 0.88, 0.98, 0.24)
 				h = 0.5
 			rough = 0.08
 			metal = 0.15
 
-		BlockRegistry.Tile.PRISM_CRYSTAL:
-			var facet := absf(u - 0.5) + absf(v - 0.5)
-			var diag := sin((u + v) * 9.0 + n1 * 2.5) * 0.5 + 0.5
-			albedo = Color(0.12, 0.78, 0.98).lerp(Color(0.75, 0.96, 1.0), diag * 0.65)
-			if facet < 0.28:
-				albedo = albedo.lerp(Color(0.95, 0.65, 1.0), 0.35)
-			rough = 0.09
-			metal = 0.35
-			emit = 0.65 + diag * 0.35
-			h = 0.4 + diag * 0.55
-
-		BlockRegistry.Tile.VOID_SHARD_ORE:
-			var base_b := _eval_tile_pixel(BlockRegistry.Tile.BASALT, x, y)
-			var vein := n1 * 0.6 + n2 * 0.4
-			if vein > 0.67:
-				albedo = Color(0.74, 0.25, 1.0).lerp(Color(0.98, 0.65, 1.0), (vein - 0.67) * 3.0)
-				rough = 0.14
-				metal = 0.45
-				emit = 0.90
-				h = 0.92
+		BlockRegistry.Tile.GLOWSTONE:
+			var cell := _hash(x / 2, y / 2, 131)
+			if cell > 0.45:
+				albedo = Color(0.98, 0.84, 0.42).lerp(Color(1.0, 0.96, 0.75), n)
+				emit = 0.92
+				h = 0.8
 			else:
-				return base_b
-
-		BlockRegistry.Tile.STAR_GOLD_ORE:
-			var base_e := _eval_tile_pixel(BlockRegistry.Tile.BASALT, x, y)
-			var nugget := n2 > 0.66 and n1 > 0.45
-			if nugget:
-				albedo = Color(1.0, 0.78, 0.20).lerp(Color(1.0, 0.95, 0.65), fine)
-				rough = 0.14
-				metal = 0.94
-				emit = 0.28
-				h = 0.95
-			else:
-				return base_e
-
-		BlockRegistry.Tile.AETHER_LOG_SIDE:
-			var bark := absf(sin((u * 6.0 + n1 * 0.7) * PI))
-			var glow_vein := sin(u * 12.0 + v * 4.0) > 0.93
-			albedo = Color(0.28, 0.24, 0.38).lerp(Color(0.46, 0.40, 0.58), bark)
-			rough = 0.72
-			h = 0.35 + bark * 0.5
-			if glow_vein:
-				albedo = Color(0.32, 0.92, 0.96)
-				emit = 0.45
-				rough = 0.25
-
-		BlockRegistry.Tile.AETHER_LOG_TOP:
-			var dist := Vector2(u - 0.5, v - 0.5).length()
-			var ring := sin(dist * 34.0) * 0.5 + 0.5
-			albedo = Color(0.32, 0.28, 0.44).lerp(Color(0.60, 0.52, 0.72), ring)
-			if dist < 0.14:
-				albedo = Color(0.35, 0.95, 0.96)
-				emit = 0.55
-			h = 0.45 + ring * 0.35
-			rough = 0.65
-
-		BlockRegistry.Tile.AETHER_LEAVES:
-			var cluster := n1 * 0.55 + n2 * 0.45
-			var highlight := fine > 0.80 and cluster > 0.55
-			albedo = Color(0.06, 0.42, 0.40).lerp(Color(0.20, 0.88, 0.74), cluster)
-			if highlight:
-				albedo = Color(0.65, 1.0, 0.92)
-				emit = 0.65
-			else:
-				emit = cluster * 0.22
-			rough = 0.35
-			h = 0.30 + cluster * 0.65
-
-		BlockRegistry.Tile.MAGMA_CORE:
-			var crack := n1 * 0.55 + n2 * 0.45
-			if crack > 0.52:
-				var heat := clampf((crack - 0.52) * 2.5, 0.0, 1.0)
-				albedo = Color(0.95, 0.22, 0.05).lerp(Color(1.0, 0.88, 0.28), heat)
-				emit = 0.65 + heat * 0.35
-				rough = 0.28
-				h = 0.35
-			else:
-				albedo = Color(0.12, 0.09, 0.10).lerp(Color(0.22, 0.14, 0.14), fine)
-				rough = 0.82
-				h = 0.85
-
-		BlockRegistry.Tile.PRISM_TORCH:
-			var frame := x <= 3 or y <= 3 or x >= TILE_SIZE - 4 or y >= TILE_SIZE - 4
-			var cross := absf(u - 0.5) < 0.07 or absf(v - 0.5) < 0.07
-			if frame or cross:
-				albedo = Color(0.82, 0.68, 0.30) if not border else Color(0.25, 0.22, 0.28)
-				metal = 0.85
-				rough = 0.22
-				h = 0.85
-			else:
-				var core := 1.0 - Vector2(u - 0.5, v - 0.5).length() * 1.8
-				albedo = Color(0.45, 0.98, 1.0).lerp(Color(1.0, 0.96, 0.78), clampf(core, 0.0, 1.0))
-				emit = 1.0
-				rough = 0.12
-				h = 0.55
-
-		BlockRegistry.Tile.RUNE_STONE:
-			var dx := absf(u - 0.5)
-			var dy := absf(v - 0.5)
-			var ring_rune := (absf(dx - 0.32) < 0.045 and dy < 0.34) or (absf(dy - 0.32) < 0.045 and dx < 0.34)
-			var center_diamond := absf(dx + dy - 0.20) < 0.045
-			if ring_rune or center_diamond:
-				albedo = Color(0.32, 0.92, 1.0)
-				emit = 0.95
-				rough = 0.15
-				metal = 0.3
-				h = 0.35
-			else:
-				albedo = Color(0.20, 0.23, 0.30).lerp(Color(0.30, 0.34, 0.42), n2)
-				if border or inner_border:
-					albedo = albedo.darkened(0.22)
-				rough = 0.52
-				metal = 0.25
-				h = 0.78 - (0.2 if border else 0.0)
-
-		BlockRegistry.Tile.GRAVITY_PAD_TOP:
-			var dist_g := Vector2(u - 0.5, v - 0.5).length()
-			var ring_g := absf(dist_g - 0.34) < 0.06 or dist_g < 0.14
-			if ring_g:
-				albedo = Color(0.22, 1.0, 0.68)
-				emit = 1.0
-				rough = 0.15
-				h = 0.92
-			elif border:
-				albedo = Color(0.18, 0.22, 0.28)
-				metal = 0.85
-				rough = 0.25
-				h = 0.85
-			else:
-				albedo = Color(0.12, 0.26, 0.28)
-				metal = 0.6
-				rough = 0.3
-				h = 0.55
-
-		BlockRegistry.Tile.GRAVITY_PAD_SIDE:
-			if y < 6:
-				albedo = Color(0.25, 1.0, 0.70)
-				emit = 0.90
-				rough = 0.18
-				h = 0.90
-			else:
-				albedo = Color(0.18, 0.20, 0.27)
-				metal = 0.65
-				rough = 0.38
-				h = 0.65
-
-		BlockRegistry.Tile.WAYSTONE_TOP:
-			var d_w := Vector2(u - 0.5, v - 0.5).length()
-			if d_w < 0.26:
-				albedo = Color(0.65, 0.95, 1.0)
-				emit = 1.0
-				rough = 0.10
-				h = 0.95
-			elif absf(d_w - 0.38) < 0.045:
-				albedo = Color(0.95, 0.78, 0.28)
-				metal = 0.92
-				rough = 0.18
-				emit = 0.35
-				h = 0.90
-			else:
-				albedo = Color(0.20, 0.22, 0.30)
-				metal = 0.45
-				rough = 0.42
-				h = 0.60
-
-		BlockRegistry.Tile.WAYSTONE_SIDE:
-			var stripe := absf(u - 0.5) < 0.09
-			if stripe:
-				albedo = Color(0.45, 0.92, 1.0)
-				emit = 0.95
-				rough = 0.15
+				albedo = Color(0.62, 0.45, 0.20)
+				emit = 0.25
 				h = 0.45
-			elif y < 5 or y > TILE_SIZE - 6:
-				albedo = Color(0.94, 0.76, 0.28)
-				metal = 0.90
-				rough = 0.20
+			rough = 0.35
+
+		BlockRegistry.Tile.COAL_ORE:
+			var st := _eval_tile_pixel(BlockRegistry.Tile.STONE, x, y)
+			if n2 > 0.72 and n > 0.45:
+				albedo = Color(0.12, 0.12, 0.14)
+				rough = 0.45
+				h = 0.85
+			else:
+				return st
+
+		BlockRegistry.Tile.IRON_ORE:
+			var st := _eval_tile_pixel(BlockRegistry.Tile.STONE, x, y)
+			if n2 > 0.72 and n > 0.45:
+				albedo = Color(0.84, 0.68, 0.56)
+				metal = 0.75
+				rough = 0.30
 				h = 0.88
 			else:
-				albedo = Color(0.18, 0.20, 0.28)
-				metal = 0.35
-				rough = 0.50
-				h = 0.72
+				return st
+
+		BlockRegistry.Tile.GOLD_ORE:
+			var st := _eval_tile_pixel(BlockRegistry.Tile.STONE, x, y)
+			if n2 > 0.72 and n > 0.45:
+				albedo = Color(0.98, 0.82, 0.22)
+				metal = 0.92
+				rough = 0.18
+				emit = 0.15
+				h = 0.92
+			else:
+				return st
+
+		BlockRegistry.Tile.DIAMOND_ORE:
+			var st := _eval_tile_pixel(BlockRegistry.Tile.STONE, x, y)
+			if n2 > 0.72 and n > 0.45:
+				albedo = Color(0.28, 0.92, 0.98)
+				metal = 0.40
+				rough = 0.12
+				emit = 0.55
+				h = 0.94
+			else:
+				return st
+
+		BlockRegistry.Tile.BEDROCK:
+			albedo = Color(0.10, 0.10, 0.12).lerp(Color(0.28, 0.28, 0.32), n * 0.5 + n2 * 0.5)
+			h = 0.3 + n * 0.6
+			rough = 0.92
 
 	return {
 		"albedo": albedo,

@@ -1,56 +1,54 @@
 class_name BlockRegistry
 extends RefCounted
 
-## Defines all block and item types in End-Craft, including PBR material traits,
-## colored voxel light emission, and functional world behaviors.
+## Classic Minecraft-style block and item registry with PBR surface traits,
+## warm block lighting, and crafting recipes.
 
 enum Id {
 	AIR = 0,
-	ENDSTONE = 1,
-	ABYSSAL_BASALT = 2,
-	AETHER_MOSS = 3,
-	CRYSTAL_GLASS = 4,
-	PRISM_CRYSTAL = 5,
-	VOID_SHARD_ORE = 6,
-	STAR_GOLD_ORE = 7,
-	AETHER_LOG = 8,
-	AETHER_LEAVES = 9,
-	MAGMA_CORE = 10,
-	PRISM_TORCH = 11,
-	RUNE_STONE = 12,
-	GRAVITY_PAD = 13,
-	WAYSTONE_BEACON = 14,
-	AETHER_WATER = 15,
+	GRASS = 1,
+	DIRT = 2,
+	STONE = 3,
+	COBBLESTONE = 4,
+	WOOD_LOG = 5,
+	LEAVES = 6,
+	PLANKS = 7,
+	SAND = 8,
+	GLASS = 9,
+	GLOWSTONE = 10,
+	COAL_ORE = 11,
+	IRON_ORE = 12,
+	GOLD_ORE = 13,
+	DIAMOND_ORE = 14,
+	WATER = 15,
+	BEDROCK = 16,
 }
 
-# Tool item IDs (negative or >= 100 so they don't collide with voxel IDs)
-const ITEM_PRISM_PICKAXE := 100
-const ITEM_GRAPPLE_CANNON := 101
-const ITEM_STAR_BLADE := 102
+const ITEM_PICKAXE := 100
+const ITEM_SWORD := 101
+const ITEM_SHOVEL := 102
 
 const ATLAS_COLS := 8
 const ATLAS_ROWS := 4
 
-# Tile indices inside the 8x4 PBR texture atlas
 enum Tile {
-	ENDSTONE = 0,
-	BASALT = 1,
-	AETHER_MOSS_TOP = 2,
-	AETHER_MOSS_SIDE = 3,
-	CRYSTAL_GLASS = 4,
-	PRISM_CRYSTAL = 5,
-	VOID_SHARD_ORE = 6,
-	STAR_GOLD_ORE = 7,
-	AETHER_LOG_SIDE = 8,
-	AETHER_LOG_TOP = 9,
-	AETHER_LEAVES = 10,
-	MAGMA_CORE = 11,
-	PRISM_TORCH = 12,
-	RUNE_STONE = 13,
-	GRAVITY_PAD_TOP = 14,
-	GRAVITY_PAD_SIDE = 15,
-	WAYSTONE_TOP = 16,
-	WAYSTONE_SIDE = 17,
+	GRASS_TOP = 0,
+	GRASS_SIDE = 1,
+	DIRT = 2,
+	STONE = 3,
+	COBBLESTONE = 4,
+	LOG_SIDE = 5,
+	LOG_TOP = 6,
+	LEAVES = 7,
+	PLANKS = 8,
+	SAND = 9,
+	GLASS = 10,
+	GLOWSTONE = 11,
+	COAL_ORE = 12,
+	IRON_ORE = 13,
+	GOLD_ORE = 14,
+	DIAMOND_ORE = 15,
+	BEDROCK = 16,
 }
 
 static var _blocks: Dictionary = {}
@@ -75,222 +73,223 @@ static func ensure_init() -> void:
 		"color": Color(0, 0, 0, 0),
 	})
 
-	_register_block(Id.ENDSTONE, {
-		"name": "Endstone",
+	_register_block(Id.GRASS, {
+		"name": "Grass Block",
 		"solid": true,
 		"opaque": true,
-		"hardness": 1.1,
+		"hardness": 0.6,
 		"light": Color(0, 0, 0),
-		"tiles": [Tile.ENDSTONE, Tile.ENDSTONE, Tile.ENDSTONE],
-		"color": Color(0.86, 0.82, 0.64),
-		"drop": Id.ENDSTONE,
+		"tiles": [Tile.GRASS_TOP, Tile.GRASS_SIDE, Tile.DIRT],
+		"color": Color(0.38, 0.72, 0.25),
+		"drop": Id.DIRT,
 	})
 
-	_register_block(Id.ABYSSAL_BASALT, {
-		"name": "Abyssal Basalt",
+	_register_block(Id.DIRT, {
+		"name": "Dirt",
 		"solid": true,
 		"opaque": true,
-		"hardness": 1.6,
+		"hardness": 0.55,
 		"light": Color(0, 0, 0),
-		"tiles": [Tile.BASALT, Tile.BASALT, Tile.BASALT],
-		"color": Color(0.20, 0.22, 0.28),
-		"drop": Id.ABYSSAL_BASALT,
+		"tiles": [Tile.DIRT, Tile.DIRT, Tile.DIRT],
+		"color": Color(0.52, 0.36, 0.24),
+		"drop": Id.DIRT,
 	})
 
-	_register_block(Id.AETHER_MOSS, {
-		"name": "Aether Turf",
+	_register_block(Id.STONE, {
+		"name": "Stone",
 		"solid": true,
 		"opaque": true,
-		"hardness": 0.7,
-		"light": Color(0.05, 0.25, 0.28),
-		"tiles": [Tile.AETHER_MOSS_TOP, Tile.AETHER_MOSS_SIDE, Tile.ENDSTONE],
-		"color": Color(0.18, 0.82, 0.76),
-		"drop": Id.AETHER_MOSS,
+		"hardness": 1.35,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.STONE, Tile.STONE, Tile.STONE],
+		"color": Color(0.52, 0.54, 0.56),
+		"drop": Id.COBBLESTONE,
 	})
 
-	_register_block(Id.CRYSTAL_GLASS, {
-		"name": "Crystal Glass",
-		"solid": true,
-		"opaque": false,
-		"transparent": true,
-		"hardness": 0.5,
-		"light": Color(0.12, 0.22, 0.30),
-		"tiles": [Tile.CRYSTAL_GLASS, Tile.CRYSTAL_GLASS, Tile.CRYSTAL_GLASS],
-		"color": Color(0.65, 0.90, 1.0, 0.45),
-		"drop": Id.CRYSTAL_GLASS,
-	})
-
-	_register_block(Id.PRISM_CRYSTAL, {
-		"name": "Prism Crystal",
+	_register_block(Id.COBBLESTONE, {
+		"name": "Cobblestone",
 		"solid": true,
 		"opaque": true,
-		"hardness": 1.4,
-		"light": Color(0.25, 0.95, 1.0),
-		"tiles": [Tile.PRISM_CRYSTAL, Tile.PRISM_CRYSTAL, Tile.PRISM_CRYSTAL],
-		"color": Color(0.25, 0.92, 1.0),
-		"drop": Id.PRISM_CRYSTAL,
+		"hardness": 1.45,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.COBBLESTONE, Tile.COBBLESTONE, Tile.COBBLESTONE],
+		"color": Color(0.46, 0.47, 0.49),
+		"drop": Id.COBBLESTONE,
 	})
 
-	_register_block(Id.VOID_SHARD_ORE, {
-		"name": "Void Shard Ore",
-		"solid": true,
-		"opaque": true,
-		"hardness": 2.2,
-		"light": Color(0.75, 0.22, 1.0),
-		"tiles": [Tile.VOID_SHARD_ORE, Tile.VOID_SHARD_ORE, Tile.VOID_SHARD_ORE],
-		"color": Color(0.68, 0.24, 0.98),
-		"drop": Id.VOID_SHARD_ORE,
-	})
-
-	_register_block(Id.STAR_GOLD_ORE, {
-		"name": "Star Gold Ore",
-		"solid": true,
-		"opaque": true,
-		"hardness": 2.0,
-		"light": Color(0.45, 0.35, 0.08),
-		"tiles": [Tile.STAR_GOLD_ORE, Tile.STAR_GOLD_ORE, Tile.STAR_GOLD_ORE],
-		"color": Color(1.0, 0.80, 0.24),
-		"drop": Id.STAR_GOLD_ORE,
-	})
-
-	_register_block(Id.AETHER_LOG, {
-		"name": "Aether Timber",
+	_register_block(Id.WOOD_LOG, {
+		"name": "Oak Log",
 		"solid": true,
 		"opaque": true,
 		"hardness": 1.0,
 		"light": Color(0, 0, 0),
-		"tiles": [Tile.AETHER_LOG_TOP, Tile.AETHER_LOG_SIDE, Tile.AETHER_LOG_TOP],
-		"color": Color(0.46, 0.40, 0.56),
-		"drop": Id.AETHER_LOG,
+		"tiles": [Tile.LOG_TOP, Tile.LOG_SIDE, Tile.LOG_TOP],
+		"color": Color(0.42, 0.30, 0.18),
+		"drop": Id.WOOD_LOG,
 	})
 
-	_register_block(Id.AETHER_LEAVES, {
-		"name": "Aether Canopy",
+	_register_block(Id.LEAVES, {
+		"name": "Oak Leaves",
 		"solid": true,
 		"opaque": false,
-		"transparent": false,
-		"hardness": 0.35,
-		"light": Color(0.10, 0.48, 0.42),
-		"tiles": [Tile.AETHER_LEAVES, Tile.AETHER_LEAVES, Tile.AETHER_LEAVES],
-		"color": Color(0.22, 0.92, 0.78),
-		"drop": Id.AETHER_LEAVES,
+		"hardness": 0.28,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.LEAVES, Tile.LEAVES, Tile.LEAVES],
+		"color": Color(0.24, 0.56, 0.18),
+		"drop": Id.LEAVES,
 	})
 
-	_register_block(Id.MAGMA_CORE, {
-		"name": "Magma Core",
-		"solid": true,
-		"opaque": true,
-		"hardness": 1.8,
-		"light": Color(1.0, 0.42, 0.12),
-		"tiles": [Tile.MAGMA_CORE, Tile.MAGMA_CORE, Tile.MAGMA_CORE],
-		"color": Color(1.0, 0.38, 0.12),
-		"drop": Id.MAGMA_CORE,
-	})
-
-	_register_block(Id.PRISM_TORCH, {
-		"name": "Prism Lantern",
-		"solid": true,
-		"opaque": true,
-		"hardness": 0.4,
-		"light": Color(0.95, 0.92, 0.72),
-		"tiles": [Tile.PRISM_TORCH, Tile.PRISM_TORCH, Tile.PRISM_TORCH],
-		"color": Color(1.0, 0.94, 0.70),
-		"drop": Id.PRISM_TORCH,
-	})
-
-	_register_block(Id.RUNE_STONE, {
-		"name": "Monolith Rune",
-		"solid": true,
-		"opaque": true,
-		"hardness": 2.4,
-		"light": Color(0.22, 0.68, 1.0),
-		"tiles": [Tile.RUNE_STONE, Tile.RUNE_STONE, Tile.RUNE_STONE],
-		"color": Color(0.32, 0.74, 0.98),
-		"drop": Id.RUNE_STONE,
-	})
-
-	_register_block(Id.GRAVITY_PAD, {
-		"name": "Gravity Pad",
+	_register_block(Id.PLANKS, {
+		"name": "Oak Planks",
 		"solid": true,
 		"opaque": true,
 		"hardness": 0.9,
-		"light": Color(0.20, 1.0, 0.65),
-		"tiles": [Tile.GRAVITY_PAD_TOP, Tile.GRAVITY_PAD_SIDE, Tile.BASALT],
-		"color": Color(0.25, 0.98, 0.68),
-		"drop": Id.GRAVITY_PAD,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.PLANKS, Tile.PLANKS, Tile.PLANKS],
+		"color": Color(0.68, 0.52, 0.32),
+		"drop": Id.PLANKS,
 	})
 
-	_register_block(Id.WAYSTONE_BEACON, {
-		"name": "Waystone Beacon",
+	_register_block(Id.SAND, {
+		"name": "Sand",
 		"solid": true,
 		"opaque": true,
-		"hardness": 1.2,
-		"light": Color(0.55, 0.85, 1.0),
-		"tiles": [Tile.WAYSTONE_TOP, Tile.WAYSTONE_SIDE, Tile.BASALT],
-		"color": Color(0.55, 0.85, 1.0),
-		"drop": Id.WAYSTONE_BEACON,
+		"hardness": 0.5,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.SAND, Tile.SAND, Tile.SAND],
+		"color": Color(0.86, 0.80, 0.58),
+		"drop": Id.SAND,
 	})
 
-	_register_block(Id.AETHER_WATER, {
-		"name": "Aether Liquid",
+	_register_block(Id.GLASS, {
+		"name": "Glass",
+		"solid": true,
+		"opaque": false,
+		"transparent": true,
+		"hardness": 0.4,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.GLASS, Tile.GLASS, Tile.GLASS],
+		"color": Color(0.75, 0.92, 1.0, 0.45),
+		"drop": Id.GLASS,
+	})
+
+	_register_block(Id.GLOWSTONE, {
+		"name": "Glowstone",
+		"solid": true,
+		"opaque": true,
+		"hardness": 0.55,
+		"light": Color(1.0, 0.82, 0.42),
+		"tiles": [Tile.GLOWSTONE, Tile.GLOWSTONE, Tile.GLOWSTONE],
+		"color": Color(0.98, 0.82, 0.40),
+		"drop": Id.GLOWSTONE,
+	})
+
+	_register_block(Id.COAL_ORE, {
+		"name": "Coal Ore",
+		"solid": true,
+		"opaque": true,
+		"hardness": 1.6,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.COAL_ORE, Tile.COAL_ORE, Tile.COAL_ORE],
+		"color": Color(0.30, 0.31, 0.33),
+		"drop": Id.COAL_ORE,
+	})
+
+	_register_block(Id.IRON_ORE, {
+		"name": "Iron Ore",
+		"solid": true,
+		"opaque": true,
+		"hardness": 1.8,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.IRON_ORE, Tile.IRON_ORE, Tile.IRON_ORE],
+		"color": Color(0.74, 0.62, 0.52),
+		"drop": Id.IRON_ORE,
+	})
+
+	_register_block(Id.GOLD_ORE, {
+		"name": "Gold Ore",
+		"solid": true,
+		"opaque": true,
+		"hardness": 2.0,
+		"light": Color(0.15, 0.12, 0.02),
+		"tiles": [Tile.GOLD_ORE, Tile.GOLD_ORE, Tile.GOLD_ORE],
+		"color": Color(0.95, 0.80, 0.24),
+		"drop": Id.GOLD_ORE,
+	})
+
+	_register_block(Id.DIAMOND_ORE, {
+		"name": "Diamond Ore",
+		"solid": true,
+		"opaque": true,
+		"hardness": 2.4,
+		"light": Color(0.10, 0.35, 0.42),
+		"tiles": [Tile.DIAMOND_ORE, Tile.DIAMOND_ORE, Tile.DIAMOND_ORE],
+		"color": Color(0.32, 0.88, 0.94),
+		"drop": Id.DIAMOND_ORE,
+	})
+
+	_register_block(Id.WATER, {
+		"name": "Water",
 		"solid": false,
 		"opaque": false,
 		"liquid": true,
 		"hardness": 0.0,
-		"light": Color(0.08, 0.25, 0.35),
+		"light": Color(0, 0, 0),
 		"tiles": [0, 0, 0],
-		"color": Color(0.12, 0.65, 0.85, 0.75),
+		"color": Color(0.16, 0.50, 0.88, 0.72),
 	})
 
-	_items[ITEM_PRISM_PICKAXE] = {
-		"name": "Prism Pickaxe",
+	_register_block(Id.BEDROCK, {
+		"name": "Bedrock",
+		"solid": true,
+		"opaque": true,
+		"hardness": 9999.0,
+		"unbreakable": true,
+		"light": Color(0, 0, 0),
+		"tiles": [Tile.BEDROCK, Tile.BEDROCK, Tile.BEDROCK],
+		"color": Color(0.18, 0.18, 0.20),
+		"drop": Id.AIR,
+	})
+
+	_items[ITEM_PICKAXE] = {
+		"name": "Diamond Pickaxe",
 		"is_tool": true,
-		"mine_speed": 2.6,
-		"color": Color(0.30, 0.95, 1.0),
+		"mine_speed": 2.8,
+		"color": Color(0.32, 0.88, 0.94),
 	}
-	_items[ITEM_GRAPPLE_CANNON] = {
-		"name": "Aether Grapple",
-		"is_tool": true,
-		"mine_speed": 1.0,
-		"color": Color(0.75, 0.40, 1.0),
-	}
-	_items[ITEM_STAR_BLADE] = {
-		"name": "Starlight Blade",
+	_items[ITEM_SWORD] = {
+		"name": "Diamond Sword",
 		"is_tool": true,
 		"mine_speed": 1.4,
-		"color": Color(1.0, 0.82, 0.30),
+		"color": Color(0.45, 0.92, 0.98),
+	}
+	_items[ITEM_SHOVEL] = {
+		"name": "Iron Shovel",
+		"is_tool": true,
+		"mine_speed": 2.4,
+		"color": Color(0.84, 0.86, 0.90),
 	}
 
 	_recipes.assign([
 		{
-			"result": Id.PRISM_TORCH,
+			"result": Id.PLANKS,
 			"count": 4,
-			"ingredients": {Id.PRISM_CRYSTAL: 1, Id.AETHER_LOG: 1},
+			"ingredients": {Id.WOOD_LOG: 1},
 		},
 		{
-			"result": Id.CRYSTAL_GLASS,
+			"result": Id.GLASS,
 			"count": 4,
-			"ingredients": {Id.ENDSTONE: 2, Id.PRISM_CRYSTAL: 1},
+			"ingredients": {Id.SAND: 2, Id.COAL_ORE: 1},
 		},
 		{
-			"result": Id.GRAVITY_PAD,
+			"result": Id.GLOWSTONE,
 			"count": 2,
-			"ingredients": {Id.ABYSSAL_BASALT: 2, Id.VOID_SHARD_ORE: 1, Id.PRISM_CRYSTAL: 1},
+			"ingredients": {Id.COBBLESTONE: 2, Id.GOLD_ORE: 1},
 		},
 		{
-			"result": Id.WAYSTONE_BEACON,
-			"count": 1,
-			"ingredients": {Id.RUNE_STONE: 2, Id.STAR_GOLD_ORE: 1, Id.PRISM_CRYSTAL: 1},
-		},
-		{
-			"result": Id.RUNE_STONE,
-			"count": 4,
-			"ingredients": {Id.ABYSSAL_BASALT: 2, Id.PRISM_CRYSTAL: 1},
-		},
-		{
-			"result": Id.MAGMA_CORE,
+			"result": Id.COBBLESTONE,
 			"count": 2,
-			"ingredients": {Id.ABYSSAL_BASALT: 2, Id.STAR_GOLD_ORE: 1},
+			"ingredients": {Id.DIRT: 2, Id.SAND: 1},
 		},
 	])
 
@@ -330,7 +329,6 @@ static func get_light_emission(id: int) -> Color:
 
 
 static func get_tile_index(id: int, face_dir: int) -> int:
-	# face_dir: 0=+Y(top), 1=-Y(bottom), 2..5=sides
 	ensure_init()
 	var tiles: Array = _blocks.get(id, _blocks[Id.AIR]).get("tiles", [0, 0, 0])
 	if face_dir == 0:
@@ -360,19 +358,19 @@ static func get_recipes() -> Array[Dictionary]:
 static func get_all_placeable_ids() -> Array[int]:
 	ensure_init()
 	var ids: Array[int] = [
-		Id.ENDSTONE,
-		Id.ABYSSAL_BASALT,
-		Id.AETHER_MOSS,
-		Id.CRYSTAL_GLASS,
-		Id.PRISM_CRYSTAL,
-		Id.VOID_SHARD_ORE,
-		Id.STAR_GOLD_ORE,
-		Id.AETHER_LOG,
-		Id.AETHER_LEAVES,
-		Id.MAGMA_CORE,
-		Id.PRISM_TORCH,
-		Id.RUNE_STONE,
-		Id.GRAVITY_PAD,
-		Id.WAYSTONE_BEACON,
+		Id.GRASS,
+		Id.DIRT,
+		Id.STONE,
+		Id.COBBLESTONE,
+		Id.WOOD_LOG,
+		Id.LEAVES,
+		Id.PLANKS,
+		Id.SAND,
+		Id.GLASS,
+		Id.GLOWSTONE,
+		Id.COAL_ORE,
+		Id.IRON_ORE,
+		Id.GOLD_ORE,
+		Id.DIAMOND_ORE,
 	]
 	return ids

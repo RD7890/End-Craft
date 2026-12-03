@@ -2,10 +2,10 @@ class_name ChunkData
 extends RefCounted
 
 ## Stores voxel block IDs and packed 4-channel (R, G, B, Sky) voxel lighting
-## for a 16 x 80 x 16 world column.
+## for a 16 x 64 x 16 world column.
 
 const SIZE_X := 16
-const SIZE_Y := 80
+const SIZE_Y := 64
 const SIZE_Z := 16
 const LAYER_SIZE := SIZE_X * SIZE_Z
 const TOTAL_VOXELS := SIZE_X * SIZE_Y * SIZE_Z
@@ -46,9 +46,9 @@ func get_packed_light(x: int, y: int, z: int) -> int:
 	if y < 0:
 		return 0
 	if y >= SIZE_Y:
-		return 15 << 12 # Full sky light above world ceiling
+		return 15 << 12
 	if x < 0 or x >= SIZE_X or z < 0 or z >= SIZE_Z:
-		return 10 << 12
+		return 12 << 12
 	return light_data[x + z * SIZE_X + y * LAYER_SIZE]
 
 
@@ -58,11 +58,10 @@ func get_light_color(x: int, y: int, z: int) -> Color:
 	var g := float((packed >> 4) & 15) / 15.0
 	var b := float((packed >> 8) & 15) / 15.0
 	var sky := float((packed >> 12) & 15) / 15.0
-	# Sky light carries subtle cool daylight bounce; block light carries full RGB
 	return Color(
-		maxf(r, sky * 0.42),
-		maxf(g, sky * 0.50),
-		maxf(b, sky * 0.62),
+		maxf(r, sky * 0.45),
+		maxf(g, sky * 0.48),
+		maxf(b, sky * 0.52),
 		1.0
 	)
 
@@ -74,7 +73,6 @@ func recompute_lighting() -> void:
 	var sky_queue := PackedInt32Array()
 	var rgb_queue := PackedInt32Array()
 
-	# 1. Vertical sunlight column pass + emissive seed collection
 	for z in range(SIZE_Z):
 		for x in range(SIZE_X):
 			var sky_val := 15
@@ -83,31 +81,28 @@ func recompute_lighting() -> void:
 				var bid := blocks[i]
 				if BlockRegistry.is_opaque(bid):
 					sky_val = 0
-				elif bid == BlockRegistry.Id.AETHER_LEAVES or bid == BlockRegistry.Id.AETHER_WATER:
+				elif bid == BlockRegistry.Id.LEAVES or bid == BlockRegistry.Id.WATER:
 					sky_val = maxi(0, sky_val - 2)
-				elif bid == BlockRegistry.Id.CRYSTAL_GLASS:
-					sky_val = maxi(0, sky_val - 1)
 
 				if sky_val > 0:
 					light_data[i] = sky_val << 12
-					if sky_val >= 2:
+					if sky_val >= 3:
 						sky_queue.append(i)
 
 				var emit: Color = BlockRegistry.get_light_emission(bid)
-				if emit.r > 0.01 or emit.g > 0.01 or emit.b > 0.01:
+				if maxf(emit.r, maxf(emit.g, emit.b)) > 0.01:
 					var lr := clampi(int(round(emit.r * 15.0)), 0, 15)
 					var lg := clampi(int(round(emit.g * 15.0)), 0, 15)
 					var lb := clampi(int(round(emit.b * 15.0)), 0, 15)
 					light_data[i] = (light_data[i] & (15 << 12)) | lr | (lg << 4) | (lb << 8)
 					rgb_queue.append(i)
 
-	# 2. Horizontal/vertical skylight spread under overhangs
 	var head := 0
 	while head < sky_queue.size():
 		var curr_idx := sky_queue[head]
 		head += 1
 		var curr_sky := (light_data[curr_idx] >> 12) & 15
-		if curr_sky <= 1:
+		if curr_sky <= 2:
 			continue
 
 		var cy := curr_idx / LAYER_SIZE
@@ -116,7 +111,6 @@ func recompute_lighting() -> void:
 		var cx := rem % SIZE_X
 		var next_sky := curr_sky - 2
 
-		# 6 neighbors
 		if cx + 1 < SIZE_X:
 			_spread_sky(curr_idx + 1, next_sky, sky_queue)
 		if cx - 1 >= 0:
@@ -130,7 +124,6 @@ func recompute_lighting() -> void:
 		if cy - 1 >= 0:
 			_spread_sky(curr_idx - LAYER_SIZE, next_sky, sky_queue)
 
-	# 3. Colored RGB block-light BFS flood fill
 	head = 0
 	while head < rgb_queue.size():
 		var curr_idx := rgb_queue[head]
