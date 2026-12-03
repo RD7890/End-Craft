@@ -1,0 +1,7 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+/build/
+logs/
+monitor_build.py
+*PAT*.txt
