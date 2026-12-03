@@ -219,7 +219,7 @@ func _refresh_held_model() -> void:
 
 	# Adjust held lantern light tint
 	var light := BlockRegistry.get_light_emission(iid)
-	if light.length() > 0.1:
+	if maxf(light.r, maxf(light.g, light.b)) > 0.1:
 		player_light.light_color = light.lerp(Color.WHITE, 0.35)
 		player_light.light_energy = 1.85
 	else:

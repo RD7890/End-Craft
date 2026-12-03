@@ -468,7 +468,8 @@ func spawn_break_debris(pos: Vector3, block_id: int) -> void:
 	var col: Color = bdata.get("color", Color.WHITE)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	if bdata.get("light", Color.BLACK).length() > 0.15:
+	var light: Color = bdata.get("light", Color.BLACK)
+	if maxf(light.r, maxf(light.g, light.b)) > 0.15:
 		mat.emission_enabled = true
 		mat.emission = col
 		mat.emission_energy_multiplier = 1.6

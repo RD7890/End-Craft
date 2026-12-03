@@ -147,7 +147,7 @@ static func create_held_block(block_id: int) -> Node3D:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.28, 0.28, 0.28)
 	mi.mesh = box
-	var emit := 1.8 if light.length() > 0.1 else 0.0
+	var emit := 1.8 if maxf(light.r, maxf(light.g, light.b)) > 0.1 else 0.0
 	mi.material_override = _make_pbr_mat(col, 0.32, 0.25, emit)
 	root.add_child(mi)
 	return root
@@ -163,7 +163,7 @@ static func create_pickup_mesh(block_id: int) -> Node3D:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.30, 0.30, 0.30)
 	mi.mesh = box
-	var emit := 1.6 if light.length() > 0.1 else 0.15
+	var emit := 1.6 if maxf(light.r, maxf(light.g, light.b)) > 0.1 else 0.15
 	mi.material_override = _make_pbr_mat(col, 0.25, 0.35, emit)
 	root.add_child(mi)
 	return root

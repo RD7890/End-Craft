@@ -190,7 +190,7 @@ func generate_chunk(chunk: ChunkData) -> void:
 
 
 func _place_aether_tree(chunk: ChunkData, x: int, y: int, z: int) -> void:
-	var h := 4 + (abs(x * 7 + z * 13) % 3)
+	var h: int = 4 + (absi(x * 7 + z * 13) % 3)
 	if y + h + 3 >= ChunkData.SIZE_Y:
 		return
 	for dy in range(h):
@@ -200,7 +200,7 @@ func _place_aether_tree(chunk: ChunkData, x: int, y: int, z: int) -> void:
 		var rad := 2 if dy < h + 1 else 1
 		for dx in range(-rad, rad + 1):
 			for dz in range(-rad, rad + 1):
-				if abs(dx) == rad and abs(dz) == rad and dy == h + 2:
+				if absi(dx) == rad and absi(dz) == rad and dy == h + 2:
 					continue
 				var nx := x + dx
 				var nz := z + dz
@@ -215,9 +215,9 @@ func _place_crystal_spire(chunk: ChunkData, x: int, y: int, z: int, height: int)
 			break
 		chunk.blocks[ChunkData.idx(x, y + dy, z)] = BlockRegistry.Id.PRISM_CRYSTAL
 		if dy < height / 2:
-			for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				var nx := x + dir.x
-				var nz := z + dir.y
+			for dir: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx: int = x + dir.x
+				var nz: int = z + dir.y
 				if nx >= 0 and nx < ChunkData.SIZE_X and nz >= 0 and nz < ChunkData.SIZE_Z:
 					if chunk.get_block(nx, y + dy, nz) == BlockRegistry.Id.AIR:
 						chunk.blocks[ChunkData.idx(nx, y + dy, nz)] = BlockRegistry.Id.CRYSTAL_GLASS if dy > 0 else BlockRegistry.Id.PRISM_CRYSTAL
